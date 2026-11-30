@@ -960,18 +960,26 @@ window.__ModuleLoader__.load({
 
           if (typeof config.avatarStamp === 'number' && config.avatarStamp > 0) {
             const url = `${PREFIX}/avatar?t=${config.avatarStamp}`
-            let img = trigger.querySelector('img')
-            if (img === null) {
-              // 未登录时这里是 ellipsis 图标，换成一张头像图片。
-              img = document.createElement('img')
+            const existing = trigger.querySelector('img')
+            if (existing !== null) {
+              if (existing.getAttribute('src') !== url) existing.setAttribute('src', url)
+            } else {
+              // 账号资料不可用时，这里渲染的是 AccountAvatar 的 fallback（人形图标），
+              // 它套在 `[data-avatar-status]` 容器里。只藏 svg 藏不掉，得藏整个容器。
+              const slot = trigger.querySelector('[data-avatar-status]') ?? trigger.firstElementChild
+              if (slot !== null && slot.tagName.toLowerCase() !== 'img') slot.style.display = 'none'
+              const img = document.createElement('img')
               img.alt = ''
               img.setAttribute('data-uh-launcher', '')
+              img.setAttribute('src', url)
               img.style.cssText = 'width:20px;height:20px;border-radius:9999px;object-fit:cover;flex:none'
-              const first = trigger.firstElementChild
-              if (first !== null && first.tagName.toLowerCase() === 'svg') first.style.display = 'none'
               trigger.insertBefore(img, trigger.firstChild)
             }
-            if (img.getAttribute('src') !== url) img.setAttribute('src', url)
+          } else {
+            // 没配头像：把我插入的换掉，恢复原生显示。
+            for (const img of trigger.querySelectorAll('img[data-uh-launcher]')) img.remove()
+            const slot = trigger.querySelector('[data-avatar-status]')
+            if (slot !== null) slot.style.display = ''
           }
         }
 
