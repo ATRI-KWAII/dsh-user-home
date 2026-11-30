@@ -47,6 +47,25 @@ window.__ModuleLoader__.load({
       },
     }
 
+    /**
+     * 当前资料（昵称 / Handle / 头像）的共享值。
+     *
+     * 侧边栏底部的账号按钮要跟着个人主页的配置走，但它不在 React 树里，
+     * 只能靠这个总线把「保存后的新配置」推过去。
+     */
+    const configBus = {
+      value: { nickname: '', handle: '', avatarStamp: 0 },
+      listeners: new Set(),
+      setValue(next) {
+        this.value = next
+        for (const fn of [...this.listeners]) fn(next)
+      },
+      subscribe(fn) {
+        this.listeners.add(fn)
+        return () => this.listeners.delete(fn)
+      },
+    }
+
     // ── 字典 ────────────────────────────────────────────────────────────
     const zh = {
       nav: '个人主页',
@@ -606,9 +625,19 @@ window.__ModuleLoader__.load({
         let alive = true
         fetch(`${PREFIX}/config`, { cache: 'no-store' })
           .then((r) => r.json())
-          .then((body) => { if (alive && body?.ok) setConfig(body) })
+          .then((body) => {
+            if (!alive || body?.ok !== true) return
+            setConfig(body)
+            configBus.setValue(body)
+          })
           .catch(() => {})
         return () => { alive = false }
+      }, [])
+
+      // 配置一变就同步给侧边栏的账号按钮（它不在 React 树里，只能走总线）。
+      const updateConfig = useCallback((next) => {
+        setConfig(next)
+        configBus.setValue(next)
       }, [])
 
       const hasData = stats !== null && typeof stats.daily === 'object'
@@ -638,7 +667,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'uh-root' },
         h('div', { className: 'uh-inner' },
-          h(Identity, { config, onEdit: setConfig, t }),
+          h(Identity, { config, onEdit: updateConfig, t }),
 
           h('dl', { className: 'uh-stats' },
             h('div', { className: 'uh-stat' },
@@ -873,6 +902,79 @@ window.__ModuleLoader__.load({
           }
         }
       }, 'dsh-user-home: hide account nav')
+
+      // 把侧边栏底部账号按钮的显示换成个人主页里的昵称与头像。
+      //
+      // 为什么用 DOM 装饰而不是 shadow 掉 `settings.launcher`：那个 single slot 虽然
+      // 支持 priority 覆盖，但 AccountMenu 同时承载「退出登录 / 意见反馈 / 登录」，
+      // 整块换掉会把这些功能一起弄丢。这里只改显示，点击行为原样保留。
+      ctx.effect(() => {
+        const MENU_LABELS = new Set(['账号菜单', 'Account menu', 'Account', 'More', '更多'])
+        let frame = null
+        let cachedTrigger = null
+
+        const findTrigger = () => {
+          if (cachedTrigger !== null && cachedTrigger.isConnected) return cachedTrigger
+          cachedTrigger = null
+          for (const button of document.querySelectorAll('button[aria-haspopup="menu"]')) {
+            const label = button.getAttribute('aria-label') ?? ''
+            if (MENU_LABELS.has(label)) {
+              cachedTrigger = button
+              return button
+            }
+          }
+          return null
+        }
+
+        const paint = () => {
+          frame = null
+          const trigger = findTrigger()
+          if (trigger === null) return
+          const config = configBus.value
+
+          const nickname = typeof config.nickname === 'string' ? config.nickname.trim() : ''
+          if (nickname.length > 0) {
+            const spans = trigger.querySelectorAll('span')
+            const label = spans.length > 0 ? spans[spans.length - 1] : null
+            // 只改叶子节点：图标外面还套着 span，清空它会连头像一起抹掉。
+            if (label !== null && label.childElementCount === 0 && label.textContent !== nickname) {
+              label.textContent = nickname
+            }
+          }
+
+          if (typeof config.avatarStamp === 'number' && config.avatarStamp > 0) {
+            const url = `${PREFIX}/avatar?t=${config.avatarStamp}`
+            let img = trigger.querySelector('img')
+            if (img === null) {
+              // 未登录时这里是 ellipsis 图标，换成一张头像图片。
+              img = document.createElement('img')
+              img.alt = ''
+              img.setAttribute('data-uh-launcher', '')
+              img.style.cssText = 'width:20px;height:20px;border-radius:9999px;object-fit:cover;flex:none'
+              const first = trigger.firstElementChild
+              if (first !== null && first.tagName.toLowerCase() === 'svg') first.style.display = 'none'
+              trigger.insertBefore(img, trigger.firstChild)
+            }
+            if (img.getAttribute('src') !== url) img.setAttribute('src', url)
+          }
+        }
+
+        const schedule = () => {
+          if (frame === null) frame = requestAnimationFrame(paint)
+        }
+
+        const unsubscribe = configBus.subscribe(schedule)
+        const observer = new MutationObserver(schedule)
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+        paint()
+
+        return () => {
+          unsubscribe()
+          observer.disconnect()
+          if (frame !== null) cancelAnimationFrame(frame)
+          for (const img of document.querySelectorAll('img[data-uh-launcher]')) img.remove()
+        }
+      }, 'dsh-user-home: launcher identity')
 
       ctx.logger?.info?.('[dsh-user-home] 已加载：设置里的「个人主页」分区')
     }
