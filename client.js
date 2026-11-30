@@ -909,7 +909,9 @@ window.__ModuleLoader__.load({
       // 支持 priority 覆盖，但 AccountMenu 同时承载「退出登录 / 意见反馈 / 登录」，
       // 整块换掉会把这些功能一起弄丢。这里只改显示，点击行为原样保留。
       ctx.effect(() => {
-        const MENU_LABELS = new Set(['账号菜单', 'Account menu', 'Account', 'More', '更多'])
+        // 只认账号菜单本身。不要放宽到 `More` / `更多` —— 侧边栏顶部还有一个
+        // 「···」菜单按钮用的是那两个词，误匹配会把它的名字和头像一起改掉。
+        const MENU_LABELS = new Set(['账号菜单', 'Account menu'])
         let frame = null
         let cachedTrigger = null
 
