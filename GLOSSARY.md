@@ -1,17 +1,17 @@
 # dsh-user-home
 
-一个 DSH 客户端插件，用 Codex 风格的「个人主页」顶掉官方设置面板里的账号页，展示 token 用量与活跃度。
+一个 DSH 客户端插件，在设置面板里新增一个 Codex 风格的「个人主页」分区，展示 token 用量与活跃度。
 
 ## Language
 
 ### 页面与归属
 
 **个人主页（Profile）**：
-本插件渲染的页面，占据设置面板的第一个分区，替代官方账号页。
+本插件在设置面板里新增的分区，排在**账号页**之前。
 _Avoid_: 用户主页、个人中心、Dashboard
 
 **账号页（Account page）**：
-DSH 官方插件 `dsh-client-ui-settings-account` 提供的原始分区，含登录态与余额充值。
+DSH 官方插件 `dsh-client-ui-settings-account` 提供的分区，含登录态与余额充值。本插件**不接管**它，两者并存。
 _Avoid_: 账号设置、账户页
 
 ### 指标

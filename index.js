@@ -18,6 +18,7 @@ import { join } from 'node:path'
 
 import { decodeSessionFile } from './lib/decode.js'
 import { foldSession, mergeSessions, summarize, DEFAULT_TIMEZONE } from './lib/aggregate.js'
+import { serializeStats } from './lib/stats-response.js'
 
 export const name = 'dsh-user-home'
 
@@ -36,6 +37,8 @@ const MAX_AVATAR_BYTES = 24 * 1024 * 1024
 const MAX_CONFIG_BYTES = 64 * 1024
 /** 每扫几个文件让一次事件循环，避免首扫 8 秒卡住宿主的 webserver。 */
 const YIELD_EVERY = 4
+/** 索引超过这个时长就后台重扫一次，避免长期开着的窗口一直显示旧数据。 */
+const STATS_TTL_MS = 5 * 60 * 1000
 
 // ── 路径 ──────────────────────────────────────────────────────────────
 
@@ -214,6 +217,7 @@ async function refreshIndex(ctx, state) {
     state.entries = next
     state.summary = summarize(mergeSessions([...next.values()].map(fromEntry)), { timeZone })
     state.status = 'ready'
+    state.builtAt = Date.now()
 
     writeJsonAtomic(indexPath(ctx), {
       version: INDEX_VERSION,
@@ -307,8 +311,8 @@ function registerRoutes(ctx, scope) {
       return
     }
 
-    /** @type {{ status: string, progress: { done: number, total: number }, error: string | null, entries: Map<string, object>, summary: object | null }} */
-    const state = { status: 'idle', progress: { done: 0, total: 0 }, error: null, entries: new Map(), summary: null }
+    /** @type {{ status: string, progress: { done: number, total: number }, error: string | null, entries: Map<string, object>, summary: object | null, builtAt: number }} */
+    const state = { status: 'idle', progress: { done: 0, total: 0 }, error: null, entries: new Map(), summary: null, builtAt: 0 }
 
     const register = (label, route) => {
       try {
@@ -332,20 +336,14 @@ function registerRoutes(ctx, scope) {
           return
         }
         try {
-          if (state.status === 'idle' || state.status === 'error') void refreshIndex(ctx, state)
-          const building = state.status === 'building' || state.status === 'idle'
-          const summary = state.summary
-          sendJson(res, 200, {
-            ok: true,
-            building,
-            status: state.status,
-            error: state.error,
-            progress: state.progress,
-            timezone: DEFAULT_TIMEZONE,
-            ...(summary === null ? {} : summary),
-          })
+          const now = Date.now()
+          const stale = state.status === 'ready' && now - state.builtAt > STATS_TTL_MS
+          if (state.status === 'idle' || state.status === 'error' || stale) void refreshIndex(ctx, state)
+          // 失败必须显式告诉页面，构造规则见 lib/stats-response.js。
+          const { status, body } = serializeStats(state, DEFAULT_TIMEZONE)
+          sendJson(res, status, body)
         } catch (error) {
-          sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+          sendJson(res, 500, { ok: false, status: 'error', building: false, error: String(error?.message ?? error) })
         }
       },
     })

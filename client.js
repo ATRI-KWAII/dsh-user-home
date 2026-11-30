@@ -69,6 +69,9 @@ window.__ModuleLoader__.load({
       topup: '充值',
       none: '还没有可统计的活动',
       failed: '统计数据加载失败',
+      retry: '重试',
+      balanceHint: '余额与充值见「账号与余额」',
+      removeAvatar: '移除头像',
       avatarFail: '头像上传失败',
     }
     const en = {
@@ -113,6 +116,9 @@ window.__ModuleLoader__.load({
       topup: 'Top up',
       none: 'No activity recorded yet',
       failed: 'Failed to load stats',
+      retry: 'Retry',
+      balanceHint: 'Balance and top-up live under Account',
+      removeAvatar: 'Remove avatar',
       avatarFail: 'Avatar upload failed',
     }
 
@@ -204,10 +210,11 @@ window.__ModuleLoader__.load({
 `
 
     // ── 数字格式化 ──────────────────────────────────────────────────────
-    // 跟随浏览器语言，避免英文界面里出现「27.5亿」这种中英混排的紧凑数字。
-    const UI_LOCALE = typeof navigator !== 'undefined' && typeof navigator.language === 'string' && navigator.language.length > 0
-      ? navigator.language
-      : 'zh-CN'
+    // 跟随页面语言（DSH 会设 documentElement.lang），退到浏览器语言。
+    // 避免英文界面里出现「27.5亿」这种中英混排的紧凑数字。
+    const UI_LOCALE = (typeof document !== 'undefined' && typeof document.documentElement?.lang === 'string' && document.documentElement.lang.length > 0)
+      ? document.documentElement.lang
+      : (typeof navigator !== 'undefined' && typeof navigator.language === 'string' && navigator.language.length > 0 ? navigator.language : 'zh-CN')
     const exactFmt = new Intl.NumberFormat(UI_LOCALE)
     const compactFmt = new Intl.NumberFormat(UI_LOCALE, { notation: 'compact', maximumFractionDigits: 1 })
 
@@ -379,12 +386,11 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // ── 骨架屏（Q13：首扫期间整页占位） ─────────────────────────────────
-    function Skeleton({ t, progress }) {
-      const ratio = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0
+    // ── 骨架屏（Q13：首扫期间整页占位，不用进度条式文案） ───────────────
+    function Skeleton({ t }) {
       return h(
         'div',
-        { className: 'uh-inner', 'aria-busy': 'true' },
+        { className: 'uh-inner', 'aria-busy': 'true', 'aria-label': t('scanning') },
         h('div', { className: 'uh-identity' },
           h('div', { className: 'uh-skeleton uh-sk-avatar' }),
           h('div', { className: 'uh-skeleton uh-sk-name' }),
@@ -399,10 +405,6 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', { className: 'uh-skeleton uh-sk-block' }),
-        h('p', { className: 'uh-muted', style: { marginTop: 16, textAlign: 'center' } },
-          t('scanning'),
-          progress && progress.total > 0 ? ` ${progress.done}/${progress.total}（${ratio}%）` : '',
-        ),
       )
     }
 
@@ -455,6 +457,18 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }, [config, onEdit, t])
+
+      const removeAvatar = useCallback(async () => {
+        setBusy(true)
+        try {
+          await fetch(`${PREFIX}/avatar`, { method: 'DELETE' })
+          onEdit({ ...config, avatarStamp: 0 })
+        } catch (error) {
+          setMessage(String(error?.message ?? error))
+        } finally {
+          setBusy(false)
+        }
+      }, [config, onEdit])
 
       const hasAvatar = config.avatarStamp > 0
       const nickname = (config.nickname || '').trim()
@@ -515,6 +529,9 @@ window.__ModuleLoader__.load({
               ),
               h('div', { className: 'uh-actions' },
                 h('button', { type: 'button', className: 'uh-btn', onClick: () => fileRef.current?.click(), disabled: busy }, t('pickAvatar')),
+                config.avatarStamp > 0
+                  ? h('button', { type: 'button', className: 'uh-btn', onClick: () => void removeAvatar(), disabled: busy }, t('removeAvatar'))
+                  : null,
                 h('input', {
                   ref: fileRef,
                   type: 'file',
@@ -539,6 +556,7 @@ window.__ModuleLoader__.load({
       const [stats, setStats] = useState(null)
       const [config, setConfig] = useState({ nickname: '', handle: '', avatarStamp: 0 })
       const [gran, setGran] = useState('day')
+      const [attempt, setAttempt] = useState(0)
 
       useEffect(() => {
         let alive = true
@@ -549,14 +567,15 @@ window.__ModuleLoader__.load({
             const body = await res.json()
             if (!alive) return
             setStats(body)
-            if (body.building) timer = setTimeout(tick, 900)
+            // 只有「还在建索引」才继续轮询；error 不轮询，交给重试按钮。
+            if (body.building === true && body.status !== 'error') timer = setTimeout(tick, 900)
           } catch (error) {
-            if (alive) setStats({ ok: false, error: String(error?.message ?? error) })
+            if (alive) setStats({ ok: false, status: 'error', building: false, error: String(error?.message ?? error) })
           }
         }
         void tick()
         return () => { alive = false; if (timer !== null) clearTimeout(timer) }
-      }, [])
+      }, [attempt])
 
       useEffect(() => {
         let alive = true
@@ -567,16 +586,25 @@ window.__ModuleLoader__.load({
         return () => { alive = false }
       }, [])
 
-      const building = stats === null || stats.building === true
-      const ready = stats !== null && stats.building === false && stats.ok !== false
+      const hasData = stats !== null && typeof stats.daily === 'object'
+      const failed = stats !== null && (stats.ok === false || stats.status === 'error')
 
-      if (building) return h(Skeleton, { t, progress: stats?.progress })
-
-      if (!ready) {
-        return h('div', { className: 'uh-root uh-inner' },
-          h('p', { className: 'uh-muted' }, stats?.error ? `${t('failed')}：${stats.error}` : t('failed')),
+      if (failed) {
+        return h('div', { className: 'uh-root' },
+          h('div', { className: 'uh-inner', role: 'alert' },
+            h('p', { className: 'uh-muted' }, `${t('failed')}${stats.error ? `：${stats.error}` : ''}`),
+            h('button', {
+              type: 'button',
+              className: 'uh-btn',
+              style: { marginTop: 12 },
+              onClick: () => { setStats(null); setAttempt((n) => n + 1) },
+            }, t('retry')),
+          ),
         )
       }
+
+      // 有旧数据时（例如后台刷新索引），继续渲染旧数据，不闪回骨架屏。
+      if (!hasData) return h(Skeleton, { t })
 
       const hasActivity = (stats.activeDays ?? 0) > 0
       const rows = Object.entries(stats.daily ?? {}).sort((a, b) => (a[0] < b[0] ? 1 : -1))
@@ -594,11 +622,11 @@ window.__ModuleLoader__.load({
             ),
             h('div', { className: 'uh-stat' },
               h('dt', null, t('peak')),
-              h('dd', null, compactText(stats.peakDailyTokens)),
+              h('dd', { title: stats.peakDate ?? '' }, compactText(stats.peakDailyTokens)),
             ),
             h('div', { className: 'uh-stat' },
               h('dt', null, t('longestTask')),
-              h('dd', null, durationText(stats.longestTaskMs, t)),
+              h('dd', { title: stats.longestTaskDate ?? '' }, durationText(stats.longestTaskMs, t)),
             ),
             h('div', { className: 'uh-stat' },
               h('dt', null, t('longestStreak')),
@@ -661,6 +689,7 @@ window.__ModuleLoader__.load({
           ),
 
           h('div', { className: 'uh-foot' },
+            h('span', null, t('balanceHint')),
             h('a', { href: 'https://platform.deepseek.com/usage', target: '_blank', rel: 'noreferrer' }, t('usage')),
             h('a', { href: 'https://platform.deepseek.com/top_up', target: '_blank', rel: 'noreferrer' }, t('topup')),
             h('span', null, stats.timezone ?? ''),
@@ -677,10 +706,11 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function ProfileIcon() {
+    function ProfileIcon(props) {
+      const size = typeof props?.size === 'number' ? props.size : 16
       return h(
         'svg',
-        { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true, fill: 'currentColor' },
+        { viewBox: '0 0 16 16', width: size, height: size, 'aria-hidden': true, fill: 'currentColor' },
         GRID.map(({ row, col, on }) =>
           h('rect', {
             key: `${row}-${col}`,

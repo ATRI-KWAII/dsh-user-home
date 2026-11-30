@@ -2,9 +2,10 @@
   "name": "dsh-user-home",
   "version": "0.1.0",
   "private": true,
-  "description": "把设置里的账号页换成 Codex 风格的个人主页：头像、昵称、五个用量指标与 token 活动热力图",
+  "description": "在设置面板新增一个 Codex 风格的个人主页：头像、昵称、五个用量指标与 token 活动热力图",
   "type": "module",
   "main": "index.js",
+  "icon": "./icon.svg",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
