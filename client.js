@@ -829,6 +829,41 @@ window.__ModuleLoader__.load({
 
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-user-home: dictionaries')
 
+      // 启动时就预取资料。
+      //
+      // 之前 /config 只有「个人主页」分区在拉，于是侧边栏的账号按钮要等用户点开
+      // 那个分区才拿到昵称与头像，期间显示的还是原生账号名。这里在插件加载时
+      // 先读一次，host 还没就绪就退避重试几次。
+      ctx.effect(() => {
+        let alive = true
+        let attempts = 0
+        let timer = null
+
+        const load = async () => {
+          timer = null
+          try {
+            const res = await fetch(`${PREFIX}/config`, { cache: 'no-store' })
+            const body = await res.json()
+            if (!alive) return
+            if (body?.ok === true) {
+              configBus.setValue(body)
+              return
+            }
+          } catch {
+            // host 路由还没挂上，下面重试
+          }
+          if (!alive) return
+          attempts += 1
+          if (attempts < 4) timer = setTimeout(load, 1500 * attempts)
+        }
+
+        void load()
+        return () => {
+          alive = false
+          if (timer !== null) clearTimeout(timer)
+        }
+      }, 'dsh-user-home: prime config')
+
       const t = ctx.locale.bind(NS)
       boundT = t
 
