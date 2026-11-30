@@ -26,6 +26,27 @@ window.__ModuleLoader__.load({
     /** apply 时绑定好的字典函数；组件拿不到 injected `t` 时用它兜底。 */
     let boundT = (key) => key
 
+    /**
+     * 编辑态共享总线。
+     *
+     * 「编辑」按钮挂在右上角的 `settings.action`，身份区挂在 `settings.section`，
+     * 两处在不同 slot 上、拿不到彼此的 props，只能用一个模块级小发布订阅。
+     */
+    const editBus = {
+      open: false,
+      listeners: new Set(),
+      get() { return this.open },
+      set(open) {
+        if (this.open === open) return
+        this.open = open
+        for (const fn of [...this.listeners]) fn(open)
+      },
+      subscribe(fn) {
+        this.listeners.add(fn)
+        return () => this.listeners.delete(fn)
+      },
+    }
+
     // ── 字典 ────────────────────────────────────────────────────────────
     const zh = {
       nav: '个人主页',
@@ -53,6 +74,7 @@ window.__ModuleLoader__.load({
       more: '多',
       scanning: '正在扫描本机会话…',
       setup: '设置你的昵称与头像',
+      edit: '编辑',
       setupTitle: '个人资料',
       nickname: '昵称',
       handle: 'Handle',
@@ -100,6 +122,7 @@ window.__ModuleLoader__.load({
       more: 'More',
       scanning: 'Scanning local sessions…',
       setup: 'Set your name and avatar',
+      edit: 'Edit',
       setupTitle: 'Profile details',
       nickname: 'Display name',
       handle: 'Handle',
@@ -132,13 +155,14 @@ window.__ModuleLoader__.load({
 .uh-name{margin:16px 0 0;font-size:40px;line-height:50px;font-weight:600;letter-spacing:-.02em}
 .uh-name-empty{color:var(--dsw-alias-label-tertiary);font-size:20px;line-height:28px;font-weight:500;letter-spacing:0}
 .uh-handle{margin:4px 0 0;font-size:14px;line-height:20px;color:var(--dsw-alias-label-tertiary)}
-.uh-setup{margin:10px 0 0;font-size:12px;line-height:18px}
-.uh-setup button{background:none;border:0;padding:0;color:var(--dsw-alias-link);cursor:pointer;font:inherit}
-.uh-setup button:hover{text-decoration:underline}
+.uh-action{display:inline-flex;align-items:center;gap:6px;font:13px/20px inherit;padding:4px 10px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-fill-l1);color:var(--dsw-alias-label-primary);cursor:pointer}
+.uh-action:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.uh-action[data-open]{background:var(--dsw-alias-interactive-bg-active)}
+.uh-action svg{display:block}
 .uh-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:40px 0 0;padding:0}
 .uh-stat{display:flex;flex-direction:column-reverse;gap:4px;align-items:center;text-align:center}
-.uh-stat dt{font-size:12px;line-height:16px;font-weight:500;color:var(--dsw-alias-label-tertiary);white-space:nowrap;margin:0}
-.uh-stat dd{margin:0;font-size:28px;line-height:32px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.uh-stat dt{font-size:11px;line-height:15px;font-weight:500;color:var(--dsw-alias-label-tertiary);white-space:nowrap;margin:0}
+.uh-stat dd{margin:0;font-size:22px;line-height:26px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .uh-rule{border:0;border-top:1px solid var(--dsw-alias-separator-primary);margin:32px 0}
 .uh-activity-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
 .uh-activity-head h3{margin:0;font-size:16px;line-height:24px;font-weight:600}
@@ -198,7 +222,7 @@ window.__ModuleLoader__.load({
 @media (max-width:640px){
   .uh-name{font-size:32px;line-height:40px}
   .uh-stats,.uh-sk-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
-  .uh-stat dd{font-size:22px;line-height:26px}
+  .uh-stat dd{font-size:18px;line-height:22px}
   .uh-activity-head{flex-wrap:wrap}
   .uh-seg{width:100%;justify-content:stretch}
   .uh-seg label{flex:1;text-align:center}
@@ -410,11 +434,14 @@ window.__ModuleLoader__.load({
 
     // ── 身份区 ──────────────────────────────────────────────────────────
     function Identity({ config, onEdit, t }) {
-      const [editing, setEditing] = useState(false)
+      const [editing, setEditing] = useState(editBus.get())
       const [draft, setDraft] = useState({ nickname: config.nickname, handle: config.handle })
       const [busy, setBusy] = useState(false)
       const [message, setMessage] = useState('')
       const fileRef = useRef(null)
+
+      // 右上角的「编辑」动作与这里共享同一个开关。
+      useEffect(() => editBus.subscribe(setEditing), [])
 
       useEffect(() => {
         setDraft({ nickname: config.nickname, handle: config.handle })
@@ -431,7 +458,7 @@ window.__ModuleLoader__.load({
           const body = await res.json()
           if (!body.ok) throw new Error(body.error || 'save failed')
           setMessage(t('saved'))
-          setEditing(false)
+          editBus.set(false)
           onEdit(body)
         } catch (error) {
           setMessage(String(error?.message ?? error))
@@ -483,15 +510,15 @@ window.__ModuleLoader__.load({
               alt: nickname || t('nav'),
               width: 96,
               height: 96,
-              onClick: () => setEditing(true),
+              onClick: () => editBus.set(true),
             })
           : h('div', {
               className: 'uh-avatar-fallback',
-              onClick: () => setEditing(true),
+              onClick: () => editBus.set(true),
               role: 'button',
               tabIndex: 0,
               'aria-label': t('setup'),
-              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') setEditing(true) },
+              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') editBus.set(true) },
             }, nickname.length > 0 ? nickname.slice(0, 1).toUpperCase() : 'DSH'),
 
         nickname.length > 0
@@ -501,8 +528,6 @@ window.__ModuleLoader__.load({
         config.handle
           ? h('p', { className: 'uh-handle' }, config.handle.startsWith('@') ? config.handle : `@${config.handle}`)
           : null,
-
-        !editing ? h('p', { className: 'uh-setup' }, h('button', { type: 'button', onClick: () => setEditing(true) }, t('setup'))) : null,
 
         editing
           ? h('div', { className: 'uh-editor' },
@@ -542,7 +567,7 @@ window.__ModuleLoader__.load({
               ),
               h('div', { className: 'uh-actions' },
                 h('button', { type: 'button', className: 'uh-btn uh-btn-primary', onClick: () => void save(), disabled: busy }, t('save')),
-                h('button', { type: 'button', className: 'uh-btn', onClick: () => setEditing(false), disabled: busy }, t('cancel')),
+                h('button', { type: 'button', className: 'uh-btn', onClick: () => editBus.set(false), disabled: busy }, t('cancel')),
                 message ? h('span', { className: 'uh-muted' }, message) : null,
               ),
             )
@@ -698,6 +723,38 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // ── 右上角的「编辑」动作 ────────────────────────────────────────────
+    function EditAction(props) {
+      const t = typeof props?.t === 'function' ? props.t : boundT
+      const [open, setOpen] = useState(editBus.get())
+      useEffect(() => editBus.subscribe(setOpen), [])
+      return h(
+        'button',
+        {
+          type: 'button',
+          className: 'uh-action',
+          'data-open': open ? '' : undefined,
+          onClick: () => editBus.set(!editBus.get()),
+        },
+        h(
+          'svg',
+          {
+            viewBox: '0 0 16 16',
+            width: 14,
+            height: 14,
+            'aria-hidden': true,
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: 1.2,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+          },
+          h('path', { d: 'M11.2 2.4a1.7 1.7 0 0 1 2.4 2.4L5.2 13.2l-3.2.8.8-3.2Z' }),
+        ),
+        h('span', null, t('edit')),
+      )
+    }
+
     // ── 图标 ────────────────────────────────────────────────────────────
     const GRID = []
     for (let row = 0; row < 4; row++) {
@@ -759,6 +816,63 @@ window.__ModuleLoader__.load({
         id: SECTION_ID,
         locale: NS,
       }, ProfileIcon))
+
+      // 右上角的「编辑」按钮。settings.action 是 list slot，官方在那里放了「打开配置文件」。
+      ctx.slots.inject('settings.action', () => ctx.slots.register({
+        name: 'settings.action',
+        id: 'user-home-edit',
+        order: 10,
+        locale: NS,
+      }, EditAction))
+
+      // 隐藏官方的「账号与余额」分区。
+      //
+      // 为什么只能靠导航文案定位：`slots.entries('settings.section')` 不按 id 去重
+      // （只有渲染用的 `entriesOfSlot()` 去重），所以用同 id + priority 覆盖会得到
+      // 两个同名导航项。这里退一步——保留自己的分区，把官方那一行的按钮藏起来。
+      // 代价：DSH 改了这行文案就失效（届时会重新出现，不会崩）。
+      ctx.effect(() => {
+        const ACCOUNT_LABELS = new Set(['账号与余额', 'Account', 'Account & balance', 'Account and balance'])
+        let frame = null
+
+        const hide = () => {
+          frame = null
+          const dialog = document.querySelector('[role="dialog"][aria-modal="true"]')
+          const nav = dialog?.querySelector('nav')
+          if (nav == null) return
+          const buttons = [...nav.querySelectorAll('button')]
+          let hid = false
+          for (const button of buttons) {
+            const label = (button.textContent ?? '').trim()
+            if (ACCOUNT_LABELS.has(label) && button.style.display !== 'none') {
+              button.style.display = 'none'
+              button.setAttribute('data-uh-hidden', '')
+              hid = true
+            }
+          }
+          if (!hid) return
+          // 当前选中的正是被藏起来的那一项时，切到第一个可见分区，避免停在不可达页。
+          const visible = buttons.filter((button) => button.style.display !== 'none')
+          const activeVisible = visible.some((button) => button.getAttribute('aria-current') === 'true')
+          if (!activeVisible && visible.length > 0) visible[0].click()
+        }
+
+        const schedule = () => {
+          if (frame === null) frame = requestAnimationFrame(hide)
+        }
+        const observer = new MutationObserver(schedule)
+        observer.observe(document.body, { childList: true, subtree: true })
+        hide()
+
+        return () => {
+          observer.disconnect()
+          if (frame !== null) cancelAnimationFrame(frame)
+          for (const button of document.querySelectorAll('[data-uh-hidden]')) {
+            button.style.display = ''
+            button.removeAttribute('data-uh-hidden')
+          }
+        }
+      }, 'dsh-user-home: hide account nav')
 
       ctx.logger?.info?.('[dsh-user-home] 已加载：设置里的「个人主页」分区')
     }
