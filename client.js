@@ -918,12 +918,26 @@ window.__ModuleLoader__.load({
         const findTrigger = () => {
           if (cachedTrigger !== null && cachedTrigger.isConnected) return cachedTrigger
           cachedTrigger = null
-          for (const button of document.querySelectorAll('button[aria-haspopup="menu"]')) {
-            const label = button.getAttribute('aria-label') ?? ''
-            if (MENU_LABELS.has(label)) {
+          const candidates = [...document.querySelectorAll('button[aria-haspopup="menu"]')]
+
+          // 首选：无障碍文案精确匹配，最不容易误伤。
+          for (const button of candidates) {
+            if (MENU_LABELS.has(button.getAttribute('aria-label') ?? '')) {
               cachedTrigger = button
               return button
             }
+          }
+
+          // 兜底：DSH 改了文案时，账号菜单仍然固定在侧边栏最底部。
+          let lowest = null
+          for (const button of candidates) {
+            const rect = button.getBoundingClientRect()
+            if (rect.width === 0 || rect.top < window.innerHeight * 0.7) continue
+            if (lowest === null || rect.top > lowest.top) lowest = { node: button, top: rect.top }
+          }
+          if (lowest !== null) {
+            cachedTrigger = lowest.node
+            return lowest.node
           }
           return null
         }
