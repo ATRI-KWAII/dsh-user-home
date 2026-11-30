@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Profile",
+    "description": "Adds a Codex-style profile page to Settings: avatar, display name, five usage metrics and a token-activity heatmap. Computed from local session logs; nothing is uploaded.",
+    "detail": "docs/DETAIL.md"
+  }
+}

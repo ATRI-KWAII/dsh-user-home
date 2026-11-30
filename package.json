@@ -1,0 +1,44 @@
+{
+  "name": "dsh-user-home",
+  "version": "0.1.0",
+  "private": true,
+  "description": "把设置里的账号页换成 Codex 风格的个人主页：头像、昵称、五个用量指标与 token 活动热力图",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "verify": "node scripts/verify-realdata.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "profile"
+  ],
+  "license": "MIT"
+}

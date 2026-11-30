@@ -1,0 +1,6 @@
+# dsh-user-home：把「个人主页」分区挂进设置面板。
+# 这一行同时加载 host 半（Node，提供 /dsh-user-home/* 路由）
+# 与 client 半（浏览器，注册 settings.section）。
+- insert:
+    - id: user-home
+      name: 'dsh-user-home'
