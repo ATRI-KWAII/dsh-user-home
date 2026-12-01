@@ -977,6 +977,29 @@ window.__ModuleLoader__.load({
           return null
         }
 
+        /**
+         * 把菜单卡片顶部的账号 id 换成昵称。
+         *
+         * 这一行由 `Menu` 组件渲染，且菜单位于 `body` 的 portal 里，不在侧边栏子树内。
+         * 结构未知，所以不猜选择器：找菜单里**第一个不属于任何 `menuitem` 的文本节点**。
+         * 找不到（例如菜单没有标题区）就什么都不做，绝不误改菜单项文案。
+         */
+        const relabelMenu = (nickname) => {
+          for (const menu of document.querySelectorAll('[role="menu"]')) {
+            const items = [...menu.querySelectorAll('[role="menuitem"]')]
+            const walker = document.createTreeWalker(menu, NodeFilter.SHOW_TEXT)
+            let node = walker.nextNode()
+            while (node !== null) {
+              const text = (node.nodeValue ?? '').trim()
+              if (text.length > 0 && !items.some((item) => item.contains(node))) {
+                if (text !== nickname) node.nodeValue = nickname
+                break
+              }
+              node = walker.nextNode()
+            }
+          }
+        }
+
         const paint = () => {
           frame = null
           const trigger = findTrigger()
@@ -1016,6 +1039,8 @@ window.__ModuleLoader__.load({
             const slot = trigger.querySelector('[data-avatar-status]')
             if (slot !== null) slot.style.display = ''
           }
+
+          if (nickname.length > 0) relabelMenu(nickname)
         }
 
         const schedule = () => {
