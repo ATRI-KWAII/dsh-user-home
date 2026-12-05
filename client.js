@@ -98,8 +98,8 @@ window.__ModuleLoader__.load({
       removeAvatar: '移除头像',
       avatarFail: '头像上传失败',
       colors: '配色',
-      followHost: '主页跟随设置',
-      followProfile: '设置跟随主页',
+      followHost: '原版风格',
+      followProfile: 'Claude 风格',
       colorsFailed: '配色保存失败，请重试',
     }
     const en = {
@@ -154,8 +154,8 @@ window.__ModuleLoader__.load({
       removeAvatar: 'Remove avatar',
       avatarFail: 'Avatar upload failed',
       colors: 'Colors',
-      followHost: 'Profile follows Settings',
-      followProfile: 'Settings follows Profile',
+      followHost: 'Original style',
+      followProfile: 'Claude style',
       colorsFailed: 'Could not save colors. Try again.',
     }
 
