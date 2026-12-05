@@ -27,27 +27,6 @@ window.__ModuleLoader__.load({
     let boundT = (key) => key
 
     /**
-     * 编辑态共享总线。
-     *
-     * 「编辑」按钮挂在右上角的 `settings.action`，身份区挂在 `settings.section`，
-     * 两处在不同 slot 上、拿不到彼此的 props，只能用一个模块级小发布订阅。
-     */
-    const editBus = {
-      open: false,
-      listeners: new Set(),
-      get() { return this.open },
-      set(open) {
-        if (this.open === open) return
-        this.open = open
-        for (const fn of [...this.listeners]) fn(open)
-      },
-      subscribe(fn) {
-        this.listeners.add(fn)
-        return () => this.listeners.delete(fn)
-      },
-    }
-
-    /**
      * 当前资料（昵称 / Handle / 头像）的共享值。
      *
      * 侧边栏底部的账号按钮要跟着个人主页的配置走，但它不在 React 树里，
@@ -69,12 +48,18 @@ window.__ModuleLoader__.load({
     // ── 字典 ────────────────────────────────────────────────────────────
     const zh = {
       nav: '个人主页',
-      lifetime: '累计 Token 数',
-      peak: 'Token 使用峰值',
+      lifetime: '累计 Token',
+      peak: '峰值日',
       longestTask: '最长任务用时',
       longestStreak: '最长连续天数',
       currentStreak: '当前连续天数',
       activity: 'Token 活动',
+      recent: '近 12 周',
+      year: '近一年',
+      range: '活动范围',
+      granularity: '统计方式',
+      history: '历史纪录',
+      rangeEmpty: '这个范围内没有活动记录',
       day: '每天',
       week: '每周',
       cumulative: '累计总量',
@@ -84,15 +69,12 @@ window.__ModuleLoader__.load({
       minutes: '分',
       seconds: '秒',
       days: '天',
-      weekOf: '当周',
+      weekOf: '周起始日',
       cumulativeLabel: '累计',
-      noRecord: '无记录',
-      yearSuffix: '年',
-      ariaTemplate: '近一年 Token 活动：{days} 个有记录的日子，累计 {total} tokens',
       less: '少',
       more: '多',
       scanning: '正在扫描本机会话…',
-      setup: '设置你的昵称与头像',
+      editAvatar: '编辑头像和资料',
       edit: '编辑',
       setupTitle: '个人资料',
       nickname: '昵称',
@@ -104,14 +86,15 @@ window.__ModuleLoader__.load({
       cancel: '取消',
       saved: '已保存',
       rows: '查看每日数据',
+      allRows: '查看全部每日数据',
       date: '日期',
+      shanghaiTime: '上海时间（UTC+8）',
       tokens: 'Token',
       usage: '查询用量',
       topup: '充值',
       none: '还没有可统计的活动',
       failed: '统计数据加载失败',
       retry: '重试',
-      balanceHint: '余额与充值见「账号与余额」',
       removeAvatar: '移除头像',
       avatarFail: '头像上传失败',
     }
@@ -123,6 +106,12 @@ window.__ModuleLoader__.load({
       longestStreak: 'Longest streak',
       currentStreak: 'Current streak',
       activity: 'Token activity',
+      recent: 'Last 12 weeks',
+      year: 'Past year',
+      range: 'Activity range',
+      granularity: 'Activity aggregation',
+      history: 'Records',
+      rangeEmpty: 'No activity recorded in this range',
       day: 'Daily',
       week: 'Weekly',
       cumulative: 'Cumulative',
@@ -132,15 +121,12 @@ window.__ModuleLoader__.load({
       minutes: 'm ',
       seconds: 's',
       days: 'd',
-      weekOf: 'week of',
+      weekOf: 'Week of',
       cumulativeLabel: 'cumulative',
-      noRecord: 'no record',
-      yearSuffix: ' ',
-      ariaTemplate: 'Token activity over the last year: {days} days with records, {total} tokens total',
       less: 'Less',
       more: 'More',
       scanning: 'Scanning local sessions…',
-      setup: 'Set your name and avatar',
+      editAvatar: 'Edit avatar and profile',
       edit: 'Edit',
       setupTitle: 'Profile details',
       nickname: 'Display name',
@@ -152,81 +138,88 @@ window.__ModuleLoader__.load({
       cancel: 'Cancel',
       saved: 'Saved',
       rows: 'Show daily data',
+      allRows: 'Show all daily data',
       date: 'Date',
+      shanghaiTime: 'Shanghai time (UTC+8)',
       tokens: 'Tokens',
       usage: 'Usage',
       topup: 'Top up',
       none: 'No activity recorded yet',
       failed: 'Failed to load stats',
       retry: 'Retry',
-      balanceHint: 'Balance and top-up live under Account',
       removeAvatar: 'Remove avatar',
       avatarFail: 'Avatar upload failed',
     }
 
     // ── 样式 ────────────────────────────────────────────────────────────
     const CSS = `
-.uh-root{max-width:840px;margin:0 auto;padding:8px 0 48px;color:var(--dsw-alias-label-primary)}
-.uh-inner{max-width:720px;margin:0 auto}
-.uh-identity{display:flex;flex-direction:column;align-items:center;text-align:center}
-.uh-avatar{width:96px;height:96px;border-radius:9999px;object-fit:cover;display:block;background:var(--dsw-alias-bg-skeleton);box-shadow:0 0 0 1px var(--dsw-alias-border-l2);cursor:pointer}
-.uh-avatar-fallback{width:96px;height:96px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:600;background:var(--dsw-alias-bg-skeleton);color:var(--dsw-alias-label-tertiary);box-shadow:0 0 0 1px var(--dsw-alias-border-l2);cursor:pointer;user-select:none}
-.uh-name{margin:16px 0 0;font-size:40px;line-height:50px;font-weight:600;letter-spacing:-.02em}
-.uh-name-empty{color:var(--dsw-alias-label-tertiary);font-size:20px;line-height:28px;font-weight:500;letter-spacing:0}
-.uh-handle{margin:4px 0 0;font-size:14px;line-height:20px;color:var(--dsw-alias-label-tertiary)}
-.uh-action{display:inline-flex;align-items:center;gap:6px;font:13px/20px inherit;padding:4px 10px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-fill-l1);color:var(--dsw-alias-label-primary);cursor:pointer}
-.uh-action:hover{background:var(--dsw-alias-interactive-bg-hover)}
-.uh-action[data-open]{background:var(--dsw-alias-interactive-bg-active)}
-.uh-action svg{display:block}
-.uh-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:40px 0 0;padding:0}
-.uh-stat{display:flex;flex-direction:column-reverse;gap:4px;align-items:center;text-align:center}
-.uh-stat dt{font-size:11px;line-height:15px;font-weight:500;color:var(--dsw-alias-label-tertiary);white-space:nowrap;margin:0}
-.uh-stat dd{margin:0;font-size:22px;line-height:26px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.uh-rule{border:0;border-top:1px solid var(--dsw-alias-separator-primary);margin:32px 0}
-.uh-activity-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
-.uh-activity-head h3{margin:0;font-size:16px;line-height:24px;font-weight:600}
-.uh-seg{display:inline-flex;gap:2px;padding:3px;background:var(--dsw-alias-fill-l1);border:1px solid var(--dsw-alias-border-l2);border-radius:6px;position:relative}
-.uh-seg label{font-size:13px;line-height:20px;font-weight:500;padding:2px 12px;border-radius:4px;color:var(--dsw-alias-label-tertiary);cursor:pointer;white-space:nowrap}
-.uh-seg input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.uh-seg input:checked + label{background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-primary)}
-.uh-seg input:focus-visible + label{outline:2px solid var(--dsw-alias-border-l3);outline-offset:1px}
-.uh-heat{display:block;max-width:100%;height:auto}
-.uh-heat text{font-size:12px;font-weight:500;fill:var(--dsw-alias-label-tertiary)}
-.uh-cell{transition:filter .12s}
-.uh-cell:hover{filter:brightness(1.4)}
-.uh-cell[data-level="0"]{fill:var(--dsw-alias-fill-l1)}
-.uh-cell[data-level="1"]{fill:color-mix(in oklab, var(--dsw-alias-state-success-primary) 22%, var(--dsw-alias-bg-base))}
-.uh-cell[data-level="2"]{fill:color-mix(in oklab, var(--dsw-alias-state-success-primary) 45%, var(--dsw-alias-bg-base))}
-.uh-cell[data-level="3"]{fill:color-mix(in oklab, var(--dsw-alias-state-success-primary) 70%, var(--dsw-alias-bg-base))}
-.uh-cell[data-level="4"]{fill:var(--dsw-alias-state-success-primary)}
-.uh-legend{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:12px;font-size:12px;color:var(--dsw-alias-label-tertiary)}
-.uh-swatches{display:flex;gap:3px}
-.uh-sw{width:10px;height:10px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}
-.uh-sw[data-level="0"]{background:var(--dsw-alias-fill-l1)}
-.uh-sw[data-level="1"]{background:color-mix(in oklab, var(--dsw-alias-state-success-primary) 22%, var(--dsw-alias-bg-base))}
-.uh-sw[data-level="2"]{background:color-mix(in oklab, var(--dsw-alias-state-success-primary) 45%, var(--dsw-alias-bg-base))}
-.uh-sw[data-level="3"]{background:color-mix(in oklab, var(--dsw-alias-state-success-primary) 70%, var(--dsw-alias-bg-base))}
-.uh-sw[data-level="4"]{background:var(--dsw-alias-state-success-primary)}
-.uh-details{margin-top:16px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
+.uh-root{max-width:840px;margin:0 auto;padding:8px 0 32px;color:var(--dsw-alias-label-primary);--uh-paper:color-mix(in srgb,var(--dsw-alias-bg-l2,Canvas) 86%,#a67c5b 14%);--uh-inactive:color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) 12%,var(--uh-paper));--uh-accent:#cc896d}
+.uh-inner{max-width:720px;margin:0 auto;background:var(--uh-paper);padding:clamp(14px,3vw,26px);border-radius:12px}
+.uh-identity{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.uh-avatar-button{padding:0;border:0;background:none;cursor:pointer;border-radius:14px}
+.uh-avatar,.uh-avatar-fallback,.uh-sk-avatar{width:54px;height:54px;border-radius:14px;background:var(--uh-inactive);display:block}
+.uh-avatar{object-fit:cover}
+.uh-avatar-fallback{display:grid;place-items:center;font:22px Georgia,serif;color:var(--dsw-alias-label-primary)}
+.uh-name{margin:0;font:400 clamp(26px,5vw,38px)/1.08 Georgia,"Songti SC",serif;letter-spacing:-.025em;overflow-wrap:anywhere}
+.uh-name-empty{font-family:inherit;font-size:18px;letter-spacing:normal}
+.uh-handle{margin:3px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px;overflow-wrap:anywhere}
+.uh-action{padding:4px 9px;font:inherit;font-size:12px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+.uh-action:hover,.uh-action[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover)}
+.uh-activity{margin-top:22px}
+.uh-activity-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;margin-bottom:10px}
+.uh-activity-head h3{margin:0;font-size:15px;font-weight:600}
+.uh-options,.uh-range{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+.uh-range button,.uh-gran{padding:3px 7px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
+.uh-range button[aria-pressed="true"],.uh-range button:hover,.uh-gran{background:var(--uh-inactive);color:var(--dsw-alias-label-primary)}
+.uh-heat-layout{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px}
+.uh-heat-layout[data-range="year"] .uh-chart{flex-basis:100%}
+.uh-chart{flex:0 1 320px;max-width:100%;min-width:0;display:grid;grid-template-columns:17px minmax(0,1fr);gap:3px}
+.uh-months{grid-column:2;position:relative;height:17px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.uh-months span{position:absolute;white-space:nowrap}
+.uh-weekdays{display:grid;grid-template-rows:repeat(7,1fr);align-items:center;font-size:10px;color:var(--dsw-alias-label-secondary)}
+.uh-calendar{display:grid;grid-auto-flow:column;grid-template:repeat(7,1fr)/repeat(var(--uh-weeks),minmax(0,1fr));gap:3px}
+.uh-heat-layout[data-range="year"] .uh-calendar{gap:2px}
+.uh-cell,.uh-sw{border:0;border-radius:2px;padding:0;background:var(--uh-inactive)}
+.uh-cell{width:100%;min-width:0;aspect-ratio:1;cursor:pointer}
+.uh-cell[data-future]{visibility:hidden}
+.uh-cell:hover,.uh-cell[aria-pressed="true"]{outline:1px solid var(--dsw-alias-label-primary);outline-offset:1px;z-index:1}
+.uh-cell:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px;z-index:2}
+.uh-cell[data-level="1"],.uh-sw[data-level="1"]{background:color-mix(in srgb,var(--uh-accent) 33%,var(--uh-paper))}
+.uh-cell[data-level="2"],.uh-sw[data-level="2"]{background:color-mix(in srgb,var(--uh-accent) 58%,var(--uh-paper))}
+.uh-cell[data-level="3"],.uh-sw[data-level="3"]{background:color-mix(in srgb,var(--uh-accent) 82%,var(--uh-paper))}
+.uh-cell[data-level="4"],.uh-sw[data-level="4"]{background:var(--uh-accent)}
+.uh-selection{display:grid;gap:2px;border-inline-start:1px solid var(--dsw-alias-separator-primary);padding-inline-start:12px;color:var(--dsw-alias-label-secondary);font-size:12px}
+.uh-selection strong{font-size:16px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary)}
+.uh-heat-layout[data-range="year"] .uh-selection{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;border:0;padding:0}
+.uh-activity-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:9px}
+.uh-legend,.uh-swatches{display:flex;align-items:center;gap:4px}
+.uh-legend{font-size:11px;color:var(--dsw-alias-label-secondary)}
+.uh-sw{width:9px;height:9px}
+.uh-stats{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 32px;margin:16px 0 0;padding:14px 0 0;border-top:1px solid var(--dsw-alias-separator-primary)}
+.uh-stat dt,.uh-stat-note{font:12px/1.45 system-ui,sans-serif;color:var(--dsw-alias-label-secondary)}
+.uh-stat dd{margin:1px 0 0;font:400 29px/1.12 Georgia,"Songti SC",serif;font-variant-numeric:tabular-nums}
+.uh-stat-note{display:block;margin-top:2px}
+.uh-details{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .uh-details summary{cursor:pointer;width:fit-content}
-.uh-tablebox{max-height:260px;overflow:auto;margin-top:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px}
+.uh-daily[open]{flex:0 0 100%}
+.uh-history{margin-top:12px}
+.uh-history dl{display:flex;flex-wrap:wrap;gap:8px 24px;margin:7px 0 0}
+.uh-history dd{margin:0;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+.uh-tablebox{max-height:244px;overflow:auto;margin-top:7px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px}
 .uh-tablebox table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-.uh-tablebox th,.uh-tablebox td{border-bottom:1px solid var(--dsw-alias-border-l2);padding:4px 10px;text-align:left}
-.uh-tablebox tr:last-child td{border-bottom:0}
-.uh-tablebox th{position:sticky;top:0;background:var(--dsw-alias-bg-l1);font-weight:500}
-.uh-foot{margin-top:24px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);display:flex;gap:12px;flex-wrap:wrap}
-.uh-foot a{color:var(--dsw-alias-link);text-decoration:none}
-.uh-foot a:hover{text-decoration:underline}
-.uh-skeleton{background:var(--dsw-alias-bg-skeleton);border-radius:6px;animation:uh-pulse 1.4s ease-in-out infinite}
+.uh-tablebox th,.uh-tablebox td{border-bottom:1px solid var(--dsw-alias-border-l2);padding:4px 8px;text-align:left}
+.uh-tablebox th:last-child,.uh-tablebox td:last-child{text-align:right}
+.uh-tablebox thead th{position:sticky;top:0;background:var(--uh-paper);font-weight:500}
+.uh-foot{margin-top:12px;font-size:12px;line-height:18px;display:flex;gap:12px;flex-wrap:wrap}
+.uh-foot a{color:color-mix(in srgb,var(--uh-accent) 54%,var(--dsw-alias-label-primary));text-decoration:none;text-underline-offset:2px}
+.uh-foot a:hover,.uh-foot a:focus-visible{text-decoration:underline}
+.uh-skeleton{background:var(--uh-inactive);border-radius:6px;animation:uh-pulse 1.4s ease-in-out infinite}
 @keyframes uh-pulse{0%,100%{opacity:.55}50%{opacity:.9}}
-.uh-sk-avatar{width:96px;height:96px;border-radius:9999px;margin:0 auto}
-.uh-sk-name{width:160px;height:36px;margin:20px auto 0}
-.uh-sk-handle{width:110px;height:14px;margin:10px auto 0}
-.uh-sk-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:40px}
-.uh-sk-num{height:28px;border-radius:6px}
-.uh-sk-label{height:10px;border-radius:4px;margin-top:8px;width:70%}
-.uh-sk-block{height:110px;margin-top:32px;border-radius:6px}
-.uh-editor{margin:20px auto 0;max-width:420px;padding:16px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-l1);text-align:left}
+.uh-sk-name{width:126px;max-width:100%;height:25px}
+.uh-sk-handle{width:80px;max-width:100%;height:11px;margin-top:5px}
+.uh-sk-num{width:70px;height:24px}
+.uh-sk-block{width:320px;max-width:100%;height:165px;margin-top:22px}
+.uh-editor{margin:12px 0 0;max-width:420px;padding:12px 0;border-top:1px solid var(--dsw-alias-separator-primary)}
 .uh-editor h4{margin:0 0 12px;font-size:14px;font-weight:600}
 .uh-field{margin-bottom:10px}
 .uh-field label{display:block;font-size:12px;color:var(--dsw-alias-label-tertiary);margin-bottom:4px}
@@ -238,18 +231,7 @@ window.__ModuleLoader__.load({
 .uh-btn-primary{border-color:transparent;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-inverted)}
 .uh-btn-primary:hover{background:var(--dsw-alias-button-primary-hover)}
 .uh-muted{font-size:12px;color:var(--dsw-alias-label-tertiary)}
-@media (max-width:640px){
-  .uh-name{font-size:32px;line-height:40px}
-  .uh-stats,.uh-sk-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
-  .uh-stat dd{font-size:18px;line-height:22px}
-  .uh-activity-head{flex-wrap:wrap}
-  .uh-seg{width:100%;justify-content:stretch}
-  .uh-seg label{flex:1;text-align:center}
-}
-@media (prefers-reduced-motion:reduce){
-  .uh-cell{transition:none}
-  .uh-skeleton{animation:none}
-}
+@media (prefers-reduced-motion:reduce){.uh-skeleton{animation:none}}
 `
 
     // ── 数字格式化 ──────────────────────────────────────────────────────
@@ -279,188 +261,144 @@ window.__ModuleLoader__.load({
     const dayText = (n, t) => (typeof n === 'number' && Number.isFinite(n) ? `${n}${t('days')}` : '—')
 
     // ── 日历 ────────────────────────────────────────────────────────────
-    const CELL = 10
-    const GAP = 3
-    const STEP = CELL + GAP
-    const LEFT = 28
-    const TOP = 18
-    const WEEKS = 53
+    const YEAR_WEEKS = 53
+    const RECENT_WEEKS = 12
+    const shanghaiDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' })
+    const activityDate = new Intl.DateTimeFormat(UI_LOCALE, { dateStyle: 'medium', timeZone: 'UTC' })
 
-    const ymd = (d) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    // Host 提供按上海时间分好的日期。用 UTC 做日历算术，避免浏览器的时区影响格子。
+    function calendarStart(today, weeks) {
+      const start = new Date(`${today}T00:00:00Z`)
+      start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7 - (weeks - 1) * 7)
+      return start
+    }
 
-    /**
-     * 构建 53 周的日期网格（周一起始）。
-     * @param {Record<string, number>} daily
-     */
-    function buildCalendar(daily, todayKey) {
-      // 锚点必须用 host 按 Asia/Shanghai 算出的「今天」；浏览器本地时钟可能差一天。
-      const [ty, tm, td] = String(todayKey ?? '').split('-').map(Number)
-      const today = Number.isFinite(ty) && Number.isFinite(tm) && Number.isFinite(td)
-        ? new Date(ty, tm - 1, td)
-        : new Date()
-      today.setHours(0, 0, 0, 0)
-      const dow = (today.getDay() + 6) % 7
-      const thisMonday = new Date(today)
-      thisMonday.setDate(today.getDate() - dow)
-      const start = new Date(thisMonday)
-      start.setDate(thisMonday.getDate() - (WEEKS - 1) * 7)
-
+    function buildCalendar(daily, today) {
+      const start = calendarStart(today, YEAR_WEEKS)
       const cells = []
-      const dayValues = new Map()
-      const weekValues = new Map()
-      const cumValues = new Map()
-
-      for (let w = 0; w < WEEKS; w++) {
-        for (let d = 0; d < 7; d++) {
-          const date = new Date(start)
-          date.setDate(start.getDate() + w * 7 + d)
-          const key = ymd(date)
-          const value = typeof daily?.[key] === 'number' ? daily[key] : 0
-          cells.push({ key, week: w, weekday: d, future: date > today, month: date.getMonth(), date })
-          dayValues.set(key, value)
-          weekValues.set(w, (weekValues.get(w) ?? 0) + value)
+      const weekly = Array(YEAR_WEEKS).fill(0)
+      let cumulative = 0
+      for (let week = 0; week < YEAR_WEEKS; week++) {
+        for (let weekday = 0; weekday < 7; weekday++) {
+          const key = start.toISOString().slice(0, 10)
+          const future = key > today
+          const value = future ? 0 : (daily[key] ?? 0)
+          weekly[week] += value
+          cumulative += value
+          cells.push({ key, week, future, day: value, cumulative })
+          start.setUTCDate(start.getUTCDate() + 1)
         }
       }
-
-      let acc = 0
-      for (const cell of cells) {
-        acc += dayValues.get(cell.key) ?? 0
-        cumValues.set(cell.key, acc)
-      }
-
-      return { cells, dayValues, weekValues, cumValues, maxCum: acc }
+      return { cells, weekly, cumulative }
     }
 
     function quantileLevels(values) {
-      const nz = [...values].filter((v) => v > 0).sort((a, b) => a - b)
-      if (nz.length === 0) return () => 0
-      const q = (p) => nz[Math.min(nz.length - 1, Math.floor(nz.length * p))]
-      const t = [q(0.2), q(0.4), q(0.6), q(0.8)]
-      return (v) => (v <= 0 ? 0 : v <= t[0] ? 1 : v <= t[1] ? 2 : v <= t[2] ? 3 : 4)
+      const positive = values.filter((value) => value > 0).sort((a, b) => a - b)
+      const thresholds = [0.2, 0.4, 0.6, 0.8].map((p) => positive[Math.floor(positive.length * p)])
+      return (value) => {
+        if (value <= 0) return 0
+        const level = thresholds.findIndex((threshold) => value <= threshold)
+        return level === -1 ? 4 : Math.min(4, level + 1)
+      }
     }
 
-    function Heatmap({ daily, gran, t, todayKey }) {
-      const calendar = useMemo(() => buildCalendar(daily ?? {}, todayKey), [daily, todayKey])
-      const levelOf = useMemo(() => {
-        if (gran === 'week') return quantileLevels(calendar.weekValues.values())
-        if (gran === 'cum') {
-          const max = calendar.maxCum
-          return (v) => (v <= 0 ? 0 : Math.min(4, Math.floor((v / (max || 1)) * 5)))
-        }
-        return quantileLevels(calendar.dayValues.values())
-      }, [calendar, gran])
-
-      const width = LEFT + WEEKS * STEP - GAP
-      const height = TOP + 7 * STEP - GAP
-
-      const monthLabels = useMemo(() => {
-        const out = []
-        const names = t('months')
-        let lastMonth = -1
-        let lastWeek = -99
-        for (let w = 0; w < WEEKS; w++) {
-          const cell = calendar.cells[w * 7]
-          if (cell === undefined) continue
-          if (cell.month !== lastMonth && w - lastWeek >= 3) {
-            lastMonth = cell.month
-            lastWeek = w
-            const label = out.length === 0 && cell.date.getFullYear() !== Number(String(todayKey).slice(0, 4))
-              ? `${cell.date.getFullYear()}${t('yearSuffix')}${names[cell.month]}`
-              : names[cell.month]
-            out.push({ w, label })
-          } else if (cell.month !== lastMonth) {
-            lastMonth = cell.month
-          }
-        }
-        return out
-      }, [calendar, t, todayKey])
-
-      const aria = useMemo(() => {
-        const days = Object.keys(daily ?? {}).length
-        const total = Object.values(daily ?? {}).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0)
-        return t('ariaTemplate').replace('{days}', String(days)).replace('{total}', exactText(total))
-      }, [daily, t])
-
-      return h(
-        'svg',
-        {
-          className: 'uh-heat',
-          viewBox: `0 0 ${width} ${height}`,
-          width,
-          height,
-          role: 'img',
-          'aria-label': aria,
-        },
-        monthLabels.map(({ w, label }) =>
-          h('text', { key: `m-${w}`, x: LEFT + w * STEP, y: TOP - 6 }, label),
+    function Heatmap({ daily, gran, range, t, today, timezone }) {
+      const [preferredDay, setPreferredDay] = useState(today)
+      const grid = useRef(null)
+      const calendar = useMemo(() => buildCalendar(daily, today), [daily, today])
+      const weeks = range === 'recent' ? RECENT_WEEKS : YEAR_WEEKS
+      const visibleCells = calendar.cells.slice(-weeks * 7)
+      const selectedDay = visibleCells.some((cell) => cell.key === preferredDay && !cell.future) ? preferredDay : today
+      const valueOf = (cell) => gran === 'week' ? calendar.weekly[cell.week] : gran === 'cum' ? cell.cumulative : cell.day
+      const levelOf = gran === 'cum'
+        ? (value) => Math.min(4, Math.floor(value / (calendar.cumulative || 1) * 5))
+        : quantileLevels(gran === 'week' ? calendar.weekly : calendar.cells.map((cell) => cell.day))
+      const months = t('months')
+      const monthLabels = visibleCells.flatMap((cell, index) => {
+        if (index % 7 !== 0 || index >= visibleCells.length - 7 || Number(cell.key.slice(8)) > 7) return []
+        const month = Number(cell.key.slice(5, 7)) - 1
+        if (range === 'year' && month % 2 !== 0) return []
+        return [h('span', { key: cell.key, style: { left: `${index / visibleCells.length * 100}%` } }, months[month])]
+      })
+      const offsets = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }
+      const selected = visibleCells.find((cell) => cell.key === selectedDay)
+      const noActivity = !visibleCells.some((cell) => !cell.future && Object.hasOwn(daily, cell.key))
+      const period = gran === 'cum' ? t('cumulativeLabel') : ''
+      const dateLabel = (cell) => {
+        const key = gran === 'week' ? calendar.cells[cell.week * 7].key : cell.key
+        const date = activityDate.format(new Date(`${key}T00:00:00Z`))
+        return gran === 'week' ? `${t('weekOf')} ${date}` : date
+      }
+      return h('div', { className: 'uh-heat-layout', 'data-range': range },
+        h('div', { className: 'uh-chart' },
+          h('div', { className: 'uh-months', 'aria-hidden': true }, monthLabels),
+          h('div', { className: 'uh-weekdays', 'aria-hidden': true },
+            t('weekdays').map((label, index) => h('span', { key: index }, label)),
+          ),
+          h('div', { ref: grid, className: 'uh-calendar', role: 'group', 'aria-label': `${t('activity')} · ${t(range)}`, style: { '--uh-weeks': weeks } },
+            visibleCells.map((cell, index) => {
+              if (cell.future) return h('span', { key: cell.key, className: 'uh-cell', 'data-future': '', 'aria-hidden': true })
+              const value = valueOf(cell)
+              const label = [dateLabel(cell), period, `${exactText(value)} ${t('tokens')}`].filter(Boolean).join(' · ')
+              return h('button', {
+                key: cell.key,
+                type: 'button',
+                className: 'uh-cell',
+                'data-date': cell.key,
+                'data-level': levelOf(value),
+                'aria-label': label,
+                'aria-pressed': cell.key === selectedDay,
+                title: label,
+                tabIndex: cell.key === selectedDay ? 0 : -1,
+                onClick: () => setPreferredDay(cell.key),
+                onKeyDown: (event) => {
+                  const offset = offsets[event.key]
+                  if (typeof offset !== 'number') return
+                  event.preventDefault()
+                  const next = visibleCells[index + offset]
+                  if (!next || next.future) return
+                  setPreferredDay(next.key)
+                  grid.current?.querySelector(`[data-date="${next.key}"]`)?.focus()
+                },
+              })
+            }),
+          ),
         ),
-        t('weekdays').map((label, d) =>
-          label === ''
-            ? null
-            : h('text', { key: `w-${d}`, x: 0, y: TOP + d * STEP + CELL - 1 }, label),
+        h('div', { className: 'uh-selection', 'aria-live': 'polite' },
+          h('span', null, [dateLabel(selected), timezone].filter(Boolean).join(' · ')),
+          h('strong', null, [period, exactText(valueOf(selected))].filter(Boolean).join(' ')),
+          h('span', null, t('tokens')),
+          noActivity ? h('span', null, t(Object.keys(daily).length ? 'rangeEmpty' : 'none')) : null,
         ),
-        calendar.cells.map((cell) => {
-          const value = gran === 'week' ? calendar.weekValues.get(cell.week) : gran === 'cum' ? calendar.cumValues.get(cell.key) : calendar.dayValues.get(cell.key)
-          const level = cell.future ? 0 : levelOf(value)
-          const title = gran === 'week'
-            ? `${cell.key} ${t('weekOf')} · ${exactText(value)} tokens`
-            : gran === 'cum'
-              ? `${cell.key} · ${t('cumulativeLabel')} ${exactText(value)} tokens`
-              : `${cell.key} · ${value > 0 ? `${exactText(value)} tokens` : t('noRecord')}`
-          return h(
-            'rect',
-            {
-              key: cell.key,
-              className: 'uh-cell',
-              'data-level': String(level),
-              x: LEFT + cell.week * STEP,
-              y: TOP + cell.weekday * STEP,
-              width: CELL,
-              height: CELL,
-              rx: 3,
-              stroke: 'var(--dsw-alias-border-l2)',
-              strokeWidth: 0.5,
-              opacity: cell.future ? 0.35 : 1,
-            },
-            h('title', null, title),
-          )
-        }),
       )
     }
 
-    // ── 骨架屏（Q13：首扫期间整页占位，不用进度条式文案） ───────────────
     function Skeleton({ t }) {
-      return h(
-        'div',
-        { className: 'uh-inner', 'aria-busy': 'true', 'aria-label': t('scanning') },
-        h('div', { className: 'uh-identity' },
-          h('div', { className: 'uh-skeleton uh-sk-avatar' }),
-          h('div', { className: 'uh-skeleton uh-sk-name' }),
-          h('div', { className: 'uh-skeleton uh-sk-handle' }),
-        ),
-        h('dl', { className: 'uh-stats uh-sk-stats' },
-          ...Array.from({ length: 5 }, (_, i) =>
-            h('div', { className: 'uh-stat', key: `sk-${i}` },
-              h('div', { className: 'uh-skeleton uh-sk-label' }),
-              h('div', { className: 'uh-skeleton uh-sk-num' }),
+      return h('div', { className: 'uh-root' },
+        h('div', { className: 'uh-inner', 'aria-busy': 'true', 'aria-label': t('scanning') },
+          h('div', { className: 'uh-identity' },
+            h('div', { className: 'uh-skeleton uh-sk-avatar' }),
+            h('div', null,
+              h('div', { className: 'uh-skeleton uh-sk-name' }),
+              h('div', { className: 'uh-skeleton uh-sk-handle' }),
             ),
           ),
+          h('div', { className: 'uh-skeleton uh-sk-block' }),
+          h('div', { className: 'uh-stats' },
+            h('div', { className: 'uh-skeleton uh-sk-num' }),
+            h('div', { className: 'uh-skeleton uh-sk-num' }),
+          ),
         ),
-        h('div', { className: 'uh-skeleton uh-sk-block' }),
       )
     }
 
     // ── 身份区 ──────────────────────────────────────────────────────────
     function Identity({ config, onEdit, t }) {
-      const [editing, setEditing] = useState(editBus.get())
+      const [editing, setEditing] = useState(false)
       const [draft, setDraft] = useState({ nickname: config.nickname, handle: config.handle })
       const [busy, setBusy] = useState(false)
       const [message, setMessage] = useState('')
       const fileRef = useRef(null)
-
-      // 右上角的「编辑」动作与这里共享同一个开关。
-      useEffect(() => editBus.subscribe(setEditing), [])
 
       useEffect(() => {
         setDraft({ nickname: config.nickname, handle: config.handle })
@@ -477,7 +415,7 @@ window.__ModuleLoader__.load({
           const body = await res.json()
           if (!body.ok) throw new Error(body.error || 'save failed')
           setMessage(t('saved'))
-          editBus.set(false)
+          setEditing(false)
           onEdit(body)
         } catch (error) {
           setMessage(String(error?.message ?? error))
@@ -519,35 +457,19 @@ window.__ModuleLoader__.load({
       const hasAvatar = config.avatarStamp > 0
       const nickname = (config.nickname || '').trim()
 
-      return h(
-        'div',
-        { className: 'uh-identity' },
-        hasAvatar
-          ? h('img', {
-              className: 'uh-avatar',
-              src: `${PREFIX}/avatar?t=${config.avatarStamp}`,
-              alt: nickname || t('nav'),
-              width: 96,
-              height: 96,
-              onClick: () => editBus.set(true),
-            })
-          : h('div', {
-              className: 'uh-avatar-fallback',
-              onClick: () => editBus.set(true),
-              role: 'button',
-              tabIndex: 0,
-              'aria-label': t('setup'),
-              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') editBus.set(true) },
-            }, nickname.length > 0 ? nickname.slice(0, 1).toUpperCase() : 'DSH'),
-
-        nickname.length > 0
-          ? h('h2', { className: 'uh-name' }, nickname)
-          : h('h2', { className: 'uh-name uh-name-empty' }, t('setupTitle')),
-
-        config.handle
-          ? h('p', { className: 'uh-handle' }, config.handle.startsWith('@') ? config.handle : `@${config.handle}`)
-          : null,
-
+      return h(React.Fragment, null,
+        h('div', { className: 'uh-identity' },
+          h('button', { type: 'button', className: 'uh-avatar-button', 'aria-label': t('editAvatar'), onClick: () => setEditing(true) },
+            hasAvatar
+              ? h('img', { className: 'uh-avatar', src: `${PREFIX}/avatar?t=${config.avatarStamp}`, alt: '', width: 54, height: 54 })
+              : h('span', { className: 'uh-avatar-fallback' }, nickname ? Array.from(nickname)[0].toUpperCase() : 'DSH'),
+          ),
+          h('div', null,
+            h('h2', { className: nickname ? 'uh-name' : 'uh-name uh-name-empty' }, nickname || t('setupTitle')),
+            config.handle ? h('p', { className: 'uh-handle' }, config.handle.startsWith('@') ? config.handle : `@${config.handle}`) : null,
+          ),
+          h('button', { type: 'button', className: 'uh-action', 'aria-expanded': editing, onClick: () => setEditing(!editing) }, t('edit')),
+        ),
         editing
           ? h('div', { className: 'uh-editor' },
               h('h4', null, t('setupTitle')),
@@ -586,7 +508,7 @@ window.__ModuleLoader__.load({
               ),
               h('div', { className: 'uh-actions' },
                 h('button', { type: 'button', className: 'uh-btn uh-btn-primary', onClick: () => void save(), disabled: busy }, t('save')),
-                h('button', { type: 'button', className: 'uh-btn', onClick: () => editBus.set(false), disabled: busy }, t('cancel')),
+                h('button', { type: 'button', className: 'uh-btn', onClick: () => setEditing(false), disabled: busy }, t('cancel')),
                 message ? h('span', { className: 'uh-muted' }, message) : null,
               ),
             )
@@ -599,6 +521,7 @@ window.__ModuleLoader__.load({
       const t = typeof props?.t === 'function' ? props.t : boundT
       const [stats, setStats] = useState(null)
       const [config, setConfig] = useState({ nickname: '', handle: '', avatarStamp: 0 })
+      const [range, setRange] = useState('recent')
       const [gran, setGran] = useState('day')
       const [attempt, setAttempt] = useState(0)
 
@@ -660,127 +583,88 @@ window.__ModuleLoader__.load({
       // 有旧数据时（例如后台刷新索引），继续渲染旧数据，不闪回骨架屏。
       if (!hasData) return h(Skeleton, { t })
 
-      const hasActivity = (stats.activeDays ?? 0) > 0
-      const rows = Object.entries(stats.daily ?? {}).sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      const daily = stats.daily ?? {}
+      const hostDay = new Date(`${stats.today}T00:00:00Z`)
+      const today = Number.isFinite(hostDay.getTime()) && hostDay.toISOString().slice(0, 10) === stats.today
+        ? stats.today
+        : shanghaiDate.format()
+      const timezone = !stats.timezone || stats.timezone === 'Asia/Shanghai' ? t('shanghaiTime') : stats.timezone
+      const firstDate = range === 'recent' ? calendarStart(today, RECENT_WEEKS).toISOString().slice(0, 10) : ''
+      const rows = Object.entries(daily).filter(([date]) => date >= firstDate && date <= today)
+        .sort(([a], [b]) => b.localeCompare(a))
+      const rowsLabel = t(range === 'recent' ? 'rows' : 'allRows')
 
-      return h(
-        'div',
-        { className: 'uh-root' },
+      return h('div', { className: 'uh-root' },
         h('div', { className: 'uh-inner' },
           h(Identity, { config, onEdit: updateConfig, t }),
-
+          h('section', { className: 'uh-activity', 'aria-label': t('activity') },
+            h('div', { className: 'uh-activity-head' },
+              h('h3', null, t('activity')),
+              h('div', { className: 'uh-options' },
+                h('div', { className: 'uh-range', role: 'group', 'aria-label': t('range') },
+                  ['recent', 'year'].map((value) => h('button', {
+                    key: value, type: 'button', 'aria-pressed': range === value, onClick: () => setRange(value),
+                  }, t(value))),
+                ),
+                range === 'year' ? h('select', { className: 'uh-gran', 'aria-label': t('granularity'), value: gran, onChange: (event) => setGran(event.target.value) },
+                  h('option', { value: 'day' }, t('day')),
+                  h('option', { value: 'week' }, t('week')),
+                  h('option', { value: 'cum' }, t('cumulative')),
+                ) : null,
+              ),
+            ),
+            h(Heatmap, { daily, gran: range === 'recent' ? 'day' : gran, range, t, today, timezone }),
+            h('div', { className: 'uh-activity-foot' },
+              h('details', { className: 'uh-details uh-daily' },
+                h('summary', null, rowsLabel),
+                rows.length ? h('div', { className: 'uh-tablebox', tabIndex: 0, role: 'region', 'aria-label': rowsLabel },
+                  h('table', null,
+                    h('thead', null, h('tr', null,
+                      h('th', { scope: 'col' }, `${t('date')} · ${timezone}`),
+                      h('th', { scope: 'col' }, t('tokens')),
+                    )),
+                    h('tbody', null, rows.map(([date, tokens]) => h('tr', { key: date },
+                      h('th', { scope: 'row' }, date),
+                      h('td', null, exactText(tokens)),
+                    ))),
+                  ),
+                ) : h('p', { className: 'uh-muted' }, t(Object.keys(daily).length ? 'rangeEmpty' : 'none')),
+              ),
+              h('div', { className: 'uh-legend' },
+                h('span', null, t('less')),
+                h('span', { className: 'uh-swatches', 'aria-hidden': true },
+                  [0, 1, 2, 3, 4].map((level) => h('span', { key: level, className: 'uh-sw', 'data-level': level })),
+                ),
+                h('span', null, t('more')),
+              ),
+            ),
+          ),
           h('dl', { className: 'uh-stats' },
             h('div', { className: 'uh-stat' },
               h('dt', null, t('lifetime')),
-              h('dd', null, compactText(stats.lifetimeTokens)),
-            ),
-            h('div', { className: 'uh-stat' },
-              h('dt', null, t('peak')),
-              h('dd', { title: stats.peakDate ?? '' }, compactText(stats.peakDailyTokens)),
-            ),
-            h('div', { className: 'uh-stat' },
-              h('dt', null, t('longestTask')),
-              h('dd', { title: stats.longestTaskDate ?? '' }, durationText(stats.longestTaskMs, t)),
-            ),
-            h('div', { className: 'uh-stat' },
-              h('dt', null, t('longestStreak')),
-              h('dd', null, dayText(stats.longestStreak, t)),
+              h('dd', { title: exactText(stats.lifetimeTokens) }, compactText(stats.lifetimeTokens)),
             ),
             h('div', { className: 'uh-stat' },
               h('dt', null, t('currentStreak')),
-              h('dd', null, dayText(stats.currentStreak, t)),
-            ),
-          ),
-
-          h('hr', { className: 'uh-rule' }),
-
-          h('div', { className: 'uh-activity-head' },
-            h('h3', null, t('activity')),
-            h('div', { className: 'uh-seg', role: 'radiogroup', 'aria-label': t('activity') },
-              ...[['day', t('day')], ['week', t('week')], ['cum', t('cumulative')]].map(([value, label]) =>
-                h(React.Fragment, { key: value },
-                  h('input', {
-                    type: 'radio',
-                    name: 'uh-gran',
-                    id: `uh-gran-${value}`,
-                    value,
-                    checked: gran === value,
-                    onChange: () => setGran(value),
-                  }),
-                  h('label', { htmlFor: `uh-gran-${value}` }, label),
-                ),
+              h('dd', null, dayText(stats.currentStreak, t),
+                h('span', { className: 'uh-stat-note' }, `${t('longestStreak')} ${dayText(stats.longestStreak, t)}`),
               ),
             ),
           ),
-
-          hasActivity
-            ? h(Heatmap, { daily: stats.daily, gran, t, todayKey: stats.today })
-            : h('p', { className: 'uh-muted' }, t('none')),
-
-          h('div', { className: 'uh-legend' },
-            h('span', null, t('less')),
-            h('span', { className: 'uh-swatches' },
-              ...[0, 1, 2, 3, 4].map((level) => h('span', { key: level, className: 'uh-sw', 'data-level': String(level) })),
-            ),
-            h('span', null, t('more')),
-          ),
-
-          h('details', { className: 'uh-details' },
-            h('summary', null, t('rows')),
-            h('div', { className: 'uh-tablebox' },
-              h('table', null,
-                h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('date')), h('th', { scope: 'col' }, t('tokens')))),
-                h('tbody', null,
-                  rows.map(([date, tokens]) =>
-                    h('tr', { key: date },
-                      h('th', { scope: 'row' }, date),
-                      h('td', null, exactText(tokens)),
-                    ),
-                  ),
-                ),
-              ),
+          h('details', { className: 'uh-details uh-history' },
+            h('summary', null, t('history')),
+            h('dl', null,
+              h('div', null, h('dt', null, t('peak')), h('dd', null,
+                [stats.peakDate, `${compactText(stats.peakDailyTokens)} ${t('tokens')}`].filter(Boolean).join(' · '),
+              )),
+              h('div', null, h('dt', null, t('longestTask')), h('dd', { title: stats.longestTaskDate ?? '' }, durationText(stats.longestTaskMs, t))),
             ),
           ),
-
           h('div', { className: 'uh-foot' },
-            h('span', null, t('balanceHint')),
             h('a', { href: 'https://platform.deepseek.com/usage', target: '_blank', rel: 'noreferrer' }, t('usage')),
             h('a', { href: 'https://platform.deepseek.com/top_up', target: '_blank', rel: 'noreferrer' }, t('topup')),
-            h('span', null, stats.timezone ?? ''),
           ),
         ),
-      )
-    }
-
-    // ── 右上角的「编辑」动作 ────────────────────────────────────────────
-    function EditAction(props) {
-      const t = typeof props?.t === 'function' ? props.t : boundT
-      const [open, setOpen] = useState(editBus.get())
-      useEffect(() => editBus.subscribe(setOpen), [])
-      return h(
-        'button',
-        {
-          type: 'button',
-          className: 'uh-action',
-          'data-open': open ? '' : undefined,
-          onClick: () => editBus.set(!editBus.get()),
-        },
-        h(
-          'svg',
-          {
-            viewBox: '0 0 16 16',
-            width: 14,
-            height: 14,
-            'aria-hidden': true,
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 1.2,
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-          },
-          h('path', { d: 'M11.2 2.4a1.7 1.7 0 0 1 2.4 2.4L5.2 13.2l-3.2.8.8-3.2Z' }),
-        ),
-        h('span', null, t('edit')),
       )
     }
 
@@ -880,14 +764,6 @@ window.__ModuleLoader__.load({
         id: SECTION_ID,
         locale: NS,
       }, ProfileIcon))
-
-      // 右上角的「编辑」按钮。settings.action 是 list slot，官方在那里放了「打开配置文件」。
-      ctx.slots.inject('settings.action', () => ctx.slots.register({
-        name: 'settings.action',
-        id: 'user-home-edit',
-        order: 10,
-        locale: NS,
-      }, EditAction))
 
       // 隐藏官方的「账号与余额」分区。
       //
