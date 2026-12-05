@@ -78,7 +78,7 @@ function writeJsonAtomic(file, value) {
 // ── 配置 ──────────────────────────────────────────────────────────────
 
 /**
- * @returns {{ nickname: string, handle: string, avatarStamp: number }}
+ * @returns {{ nickname: string, handle: string, avatarStamp: number, colorMode: 'host' | 'warm' }}
  */
 function readConfig(ctx) {
   const raw = readJson(configPath(ctx), null)
@@ -87,6 +87,7 @@ function readConfig(ctx) {
     nickname: typeof cfg.nickname === 'string' ? cfg.nickname.slice(0, 64) : '',
     handle: typeof cfg.handle === 'string' ? cfg.handle.slice(0, 64) : '',
     avatarStamp: typeof cfg.avatarStamp === 'number' ? cfg.avatarStamp : 0,
+    colorMode: cfg.colorMode === 'warm' ? 'warm' : 'host',
   }
 }
 
@@ -96,6 +97,7 @@ function writeConfig(ctx, patch) {
     nickname: typeof patch.nickname === 'string' ? patch.nickname.slice(0, 64) : current.nickname,
     handle: typeof patch.handle === 'string' ? patch.handle.slice(0, 64) : current.handle,
     avatarStamp: current.avatarStamp,
+    colorMode: patch.colorMode === 'host' || patch.colorMode === 'warm' ? patch.colorMode : current.colorMode,
   }
   ensureStore(ctx)
   writeJsonAtomic(configPath(ctx), next)

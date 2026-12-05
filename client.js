@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({
      * 只能靠这个总线把「保存后的新配置」推过去。
      */
     const configBus = {
-      value: { nickname: '', handle: '', avatarStamp: 0 },
+      value: { nickname: '', handle: '', avatarStamp: 0, colorMode: 'host' },
       listeners: new Set(),
       setValue(next) {
         this.value = next
@@ -97,6 +97,10 @@ window.__ModuleLoader__.load({
       retry: '重试',
       removeAvatar: '移除头像',
       avatarFail: '头像上传失败',
+      colors: '配色',
+      followHost: '主页跟随设置',
+      followProfile: '设置跟随主页',
+      colorsFailed: '配色保存失败，请重试',
     }
     const en = {
       nav: 'Profile',
@@ -149,12 +153,46 @@ window.__ModuleLoader__.load({
       retry: 'Retry',
       removeAvatar: 'Remove avatar',
       avatarFail: 'Avatar upload failed',
+      colors: 'Colors',
+      followHost: 'Profile follows Settings',
+      followProfile: 'Settings follows Profile',
+      colorsFailed: 'Could not save colors. Try again.',
     }
 
     // ── 样式 ────────────────────────────────────────────────────────────
     const CSS = `
-.uh-root{max-width:840px;margin:0 auto;padding:8px 0 32px;color:var(--dsw-alias-label-primary);--uh-paper:color-mix(in srgb,var(--dsw-alias-bg-l2,Canvas) 86%,#a67c5b 14%);--uh-inactive:color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) 12%,var(--uh-paper));--uh-accent:#cc896d}
-.uh-inner{max-width:720px;margin:0 auto;background:var(--uh-paper);padding:clamp(14px,3vw,26px);border-radius:12px}
+[data-uh-warm-settings]{
+  --uh-settings-bg:light-dark(#f6f0e6,#2b2520);
+  --uh-settings-raised:light-dark(#fcf8f0,#342c25);
+  --uh-settings-hover:light-dark(#eee4d6,#3d332b);
+  --uh-settings-active:light-dark(#e7d9c9,#493a30);
+  --uh-settings-line:light-dark(#dbcec0,#55473c);
+  --uh-settings-accent:light-dark(#9c563c,#dc9d80);
+  --dsw-alias-bg-base:var(--uh-settings-bg);
+  --dsw-alias-bg-layer-1:var(--uh-settings-bg);
+  --dsw-alias-bg-layer-2:var(--uh-settings-raised);
+  --dsw-alias-bg-layer-3:var(--uh-settings-raised);
+  --dsw-alias-bg-l1:var(--uh-settings-bg);
+  --dsw-alias-bg-l2:var(--uh-settings-raised);
+  --dsw-alias-bg-overlay:var(--uh-settings-raised);
+  --dsw-alias-bg-skeleton:var(--uh-settings-hover);
+  --dsw-alias-card-fill:var(--uh-settings-raised);
+  --dsw-alias-card-tile-fill:var(--uh-settings-raised);
+  --dsw-alias-fill-l1:var(--uh-settings-hover);
+  --dsw-alias-interactive-bg-hover:var(--uh-settings-hover);
+  --dsw-alias-interactive-bg-hover-solid:var(--uh-settings-hover);
+  --dsw-alias-interactive-bg-active:var(--uh-settings-active);
+  --dsw-alias-border-l1:var(--uh-settings-line);
+  --dsw-alias-border-l2:var(--uh-settings-line);
+  --dsw-alias-border-l2-darkmode-thin:var(--uh-settings-line);
+  --dsw-alias-separator-primary:var(--uh-settings-line);
+  --dsw-alias-brand-primary:var(--uh-settings-accent);
+  --dsw-alias-link:var(--uh-settings-accent);
+  background-color:var(--uh-settings-bg) !important;
+}
+[data-uh-warm-settings] nav button[aria-current="true"],[data-uh-warm-settings] nav button[aria-current="page"]{background-color:var(--uh-settings-active)}
+.uh-root{max-width:840px;margin:0 auto;padding:8px 0 32px;color:var(--dsw-alias-label-primary);--uh-paper:var(--uh-settings-bg,var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-l2,Canvas)));--uh-inactive:color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) 12%,var(--uh-paper));--uh-accent:var(--uh-settings-accent,var(--dsw-alias-brand-primary,var(--dsw-alias-state-success-primary,#6481ba)))}
+.uh-inner{max-width:720px;margin:0 auto;padding:clamp(14px,3vw,26px)}
 .uh-identity{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
 .uh-avatar-button{padding:0;border:0;background:none;cursor:pointer;border-radius:14px}
 .uh-avatar,.uh-avatar-fallback,.uh-sk-avatar{width:54px;height:54px;border-radius:14px;background:var(--uh-inactive);display:block}
@@ -165,6 +203,10 @@ window.__ModuleLoader__.load({
 .uh-handle{margin:3px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px;overflow-wrap:anywhere}
 .uh-action{padding:4px 9px;font:inherit;font-size:12px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
 .uh-action:hover,.uh-action[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover)}
+.uh-profile-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+.uh-color-mode{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.uh-color-select{max-width:100%;padding:3px 7px;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;background:var(--uh-paper);color:inherit;font:inherit;cursor:pointer}
+.uh-color-error{margin:5px 0 0;text-align:end}
 .uh-activity{margin-top:22px}
 .uh-activity-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;margin-bottom:10px}
 .uh-activity-head h3{margin:0;font-size:15px;font-weight:600}
@@ -211,7 +253,7 @@ window.__ModuleLoader__.load({
 .uh-tablebox th:last-child,.uh-tablebox td:last-child{text-align:right}
 .uh-tablebox thead th{position:sticky;top:0;background:var(--uh-paper);font-weight:500}
 .uh-foot{margin-top:12px;font-size:12px;line-height:18px;display:flex;gap:12px;flex-wrap:wrap}
-.uh-foot a{color:color-mix(in srgb,var(--uh-accent) 54%,var(--dsw-alias-label-primary));text-decoration:none;text-underline-offset:2px}
+.uh-foot a{color:var(--dsw-alias-link,var(--uh-accent));text-decoration:none;text-underline-offset:2px}
 .uh-foot a:hover,.uh-foot a:focus-visible{text-decoration:underline}
 .uh-skeleton{background:var(--uh-inactive);border-radius:6px;animation:uh-pulse 1.4s ease-in-out infinite}
 @keyframes uh-pulse{0%,100%{opacity:.55}50%{opacity:.9}}
@@ -232,6 +274,7 @@ window.__ModuleLoader__.load({
 .uh-btn-primary:hover{background:var(--dsw-alias-button-primary-hover)}
 .uh-muted{font-size:12px;color:var(--dsw-alias-label-tertiary)}
 @media (prefers-reduced-motion:reduce){.uh-skeleton{animation:none}}
+@media (max-width:550px){.uh-profile-actions{grid-column:2;justify-content:flex-start}.uh-color-error{text-align:start}}
 `
 
     // ── 数字格式化 ──────────────────────────────────────────────────────
@@ -373,7 +416,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function Skeleton({ t }) {
+    function Skeleton({ t, colors }) {
       return h('div', { className: 'uh-root' },
         h('div', { className: 'uh-inner', 'aria-busy': 'true', 'aria-label': t('scanning') },
           h('div', { className: 'uh-identity' },
@@ -382,6 +425,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'uh-skeleton uh-sk-name' }),
               h('div', { className: 'uh-skeleton uh-sk-handle' }),
             ),
+            h('div', { className: 'uh-profile-actions' }, colors),
           ),
           h('div', { className: 'uh-skeleton uh-sk-block' }),
           h('div', { className: 'uh-stats' },
@@ -393,7 +437,7 @@ window.__ModuleLoader__.load({
     }
 
     // ── 身份区 ──────────────────────────────────────────────────────────
-    function Identity({ config, onEdit, t }) {
+    function Identity({ config, onEdit, t, colors }) {
       const [editing, setEditing] = useState(false)
       const [draft, setDraft] = useState({ nickname: config.nickname, handle: config.handle })
       const [busy, setBusy] = useState(false)
@@ -416,7 +460,7 @@ window.__ModuleLoader__.load({
           if (!body.ok) throw new Error(body.error || 'save failed')
           setMessage(t('saved'))
           setEditing(false)
-          onEdit(body)
+          onEdit({ nickname: body.nickname, handle: body.handle })
         } catch (error) {
           setMessage(String(error?.message ?? error))
         } finally {
@@ -434,25 +478,25 @@ window.__ModuleLoader__.load({
           })
           const body = await res.json()
           if (!body.ok) throw new Error(body.error || t('avatarFail'))
-          onEdit({ ...config, avatarStamp: body.stamp })
+          onEdit({ avatarStamp: body.stamp })
         } catch (error) {
           setMessage(String(error?.message ?? error))
         } finally {
           setBusy(false)
         }
-      }, [config, onEdit, t])
+      }, [onEdit, t])
 
       const removeAvatar = useCallback(async () => {
         setBusy(true)
         try {
           await fetch(`${PREFIX}/avatar`, { method: 'DELETE' })
-          onEdit({ ...config, avatarStamp: 0 })
+          onEdit({ avatarStamp: 0 })
         } catch (error) {
           setMessage(String(error?.message ?? error))
         } finally {
           setBusy(false)
         }
-      }, [config, onEdit])
+      }, [onEdit])
 
       const hasAvatar = config.avatarStamp > 0
       const nickname = (config.nickname || '').trim()
@@ -468,7 +512,10 @@ window.__ModuleLoader__.load({
             h('h2', { className: nickname ? 'uh-name' : 'uh-name uh-name-empty' }, nickname || t('setupTitle')),
             config.handle ? h('p', { className: 'uh-handle' }, config.handle.startsWith('@') ? config.handle : `@${config.handle}`) : null,
           ),
-          h('button', { type: 'button', className: 'uh-action', 'aria-expanded': editing, onClick: () => setEditing(!editing) }, t('edit')),
+          h('div', { className: 'uh-profile-actions' },
+            colors,
+            h('button', { type: 'button', className: 'uh-action', 'aria-expanded': editing, onClick: () => setEditing(!editing) }, t('edit')),
+          ),
         ),
         editing
           ? h('div', { className: 'uh-editor' },
@@ -516,11 +563,45 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function ColorPreference({ mode, onEdit, t }) {
+      const [saving, setSaving] = useState(false)
+      const [failed, setFailed] = useState(false)
+      const save = async (event) => {
+        const colorMode = event.target.value
+        setSaving(true)
+        setFailed(false)
+        try {
+          const res = await fetch(`${PREFIX}/config`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ colorMode }),
+          })
+          const body = await res.json()
+          if (body.ok !== true || body.colorMode !== colorMode) throw new Error(t('colorsFailed'))
+          onEdit({ colorMode })
+        } catch {
+          setFailed(true)
+        } finally {
+          setSaving(false)
+        }
+      }
+      return h('div', null,
+        h('label', { className: 'uh-color-mode' },
+          t('colors'),
+          h('select', { className: 'uh-color-select', value: mode, disabled: saving, onChange: save },
+            h('option', { value: 'host' }, t('followHost')),
+            h('option', { value: 'warm' }, t('followProfile')),
+          ),
+        ),
+        failed ? h('p', { className: 'uh-muted uh-color-error', role: 'alert' }, t('colorsFailed')) : null,
+      )
+    }
+
     // ── 主组件 ──────────────────────────────────────────────────────────
     function UserHome(props) {
       const t = typeof props?.t === 'function' ? props.t : boundT
       const [stats, setStats] = useState(null)
-      const [config, setConfig] = useState({ nickname: '', handle: '', avatarStamp: 0 })
+      const [config, setConfig] = useState(() => configBus.value)
       const [range, setRange] = useState('recent')
       const [gran, setGran] = useState('day')
       const [attempt, setAttempt] = useState(0)
@@ -546,30 +627,33 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         let alive = true
+        const baseline = configBus.value
+        const unsubscribe = configBus.subscribe(setConfig)
+        setConfig(baseline)
         fetch(`${PREFIX}/config`, { cache: 'no-store' })
           .then((r) => r.json())
           .then((body) => {
-            if (!alive || body?.ok !== true) return
-            setConfig(body)
+            if (!alive || body?.ok !== true || configBus.value !== baseline) return
             configBus.setValue(body)
           })
           .catch(() => {})
-        return () => { alive = false }
+        return () => { alive = false; unsubscribe() }
       }, [])
 
       // 配置一变就同步给侧边栏的账号按钮（它不在 React 树里，只能走总线）。
       const updateConfig = useCallback((next) => {
-        setConfig(next)
-        configBus.setValue(next)
+        configBus.setValue({ ...configBus.value, ...next })
       }, [])
+      const colors = h(ColorPreference, { mode: config.colorMode === 'warm' ? 'warm' : 'host', onEdit: updateConfig, t })
 
       const hasData = stats !== null && typeof stats.daily === 'object'
       const failed = stats !== null && (stats.ok === false || stats.status === 'error')
 
       if (failed) {
         return h('div', { className: 'uh-root' },
-          h('div', { className: 'uh-inner', role: 'alert' },
-            h('p', { className: 'uh-muted' }, `${t('failed')}${stats.error ? `：${stats.error}` : ''}`),
+          h('div', { className: 'uh-inner' },
+            h('div', { className: 'uh-profile-actions' }, colors),
+            h('p', { className: 'uh-muted', role: 'alert' }, `${t('failed')}${stats.error ? `：${stats.error}` : ''}`),
             h('button', {
               type: 'button',
               className: 'uh-btn',
@@ -581,7 +665,7 @@ window.__ModuleLoader__.load({
       }
 
       // 有旧数据时（例如后台刷新索引），继续渲染旧数据，不闪回骨架屏。
-      if (!hasData) return h(Skeleton, { t })
+      if (!hasData) return h(Skeleton, { t, colors })
 
       const daily = stats.daily ?? {}
       const hostDay = new Date(`${stats.today}T00:00:00Z`)
@@ -596,7 +680,7 @@ window.__ModuleLoader__.load({
 
       return h('div', { className: 'uh-root' },
         h('div', { className: 'uh-inner' },
-          h(Identity, { config, onEdit: updateConfig, t }),
+          h(Identity, { config, onEdit: updateConfig, t, colors }),
           h('section', { className: 'uh-activity', 'aria-label': t('activity') },
             h('div', { className: 'uh-activity-head' },
               h('h3', null, t('activity')),
@@ -725,12 +809,13 @@ window.__ModuleLoader__.load({
 
         const load = async () => {
           timer = null
+          const baseline = configBus.value
           try {
             const res = await fetch(`${PREFIX}/config`, { cache: 'no-store' })
             const body = await res.json()
             if (!alive) return
             if (body?.ok === true) {
-              configBus.setValue(body)
+              if (configBus.value === baseline) configBus.setValue(body)
               return
             }
           } catch {
@@ -765,7 +850,7 @@ window.__ModuleLoader__.load({
         locale: NS,
       }, ProfileIcon))
 
-      // 隐藏官方的「账号与余额」分区。
+      // 设置窗口由宿主管理。在各分区切换时继续使用同一个窗口的配色。
       //
       // 为什么只能靠导航文案定位：`slots.entries('settings.section')` 不按 id 去重
       // （只有渲染用的 `entriesOfSlot()` 去重），所以用同 id + priority 覆盖会得到
@@ -774,10 +859,19 @@ window.__ModuleLoader__.load({
       ctx.effect(() => {
         const ACCOUNT_LABELS = new Set(['账号与余额', 'Account', 'Account & balance', 'Account and balance'])
         let frame = null
+        let themedDialog = null
 
-        const hide = () => {
+        const updateSettings = () => {
           frame = null
-          const dialog = document.querySelector('[role="dialog"][aria-modal="true"]')
+          const dialog = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].find((candidate) =>
+            [...candidate.querySelectorAll('nav button')].some((button) => button.textContent.trim() === t('nav')),
+          )
+          const warmDialog = configBus.value.colorMode === 'warm' ? dialog : null
+          if (themedDialog !== warmDialog) {
+            themedDialog?.removeAttribute('data-uh-warm-settings')
+            warmDialog?.setAttribute('data-uh-warm-settings', '')
+            themedDialog = warmDialog
+          }
           const nav = dialog?.querySelector('nav')
           if (nav == null) return
           const buttons = [...nav.querySelectorAll('button')]
@@ -798,21 +892,24 @@ window.__ModuleLoader__.load({
         }
 
         const schedule = () => {
-          if (frame === null) frame = requestAnimationFrame(hide)
+          if (frame === null) frame = requestAnimationFrame(updateSettings)
         }
         const observer = new MutationObserver(schedule)
         observer.observe(document.body, { childList: true, subtree: true })
-        hide()
+        const unsubscribe = configBus.subscribe(schedule)
+        updateSettings()
 
         return () => {
+          unsubscribe()
           observer.disconnect()
           if (frame !== null) cancelAnimationFrame(frame)
+          themedDialog?.removeAttribute('data-uh-warm-settings')
           for (const button of document.querySelectorAll('[data-uh-hidden]')) {
             button.style.display = ''
             button.removeAttribute('data-uh-hidden')
           }
         }
-      }, 'dsh-user-home: hide account nav')
+      }, 'dsh-user-home: settings window')
 
       // 把侧边栏底部账号按钮的显示换成个人主页里的昵称与头像。
       //
